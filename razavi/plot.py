@@ -43,7 +43,7 @@ def ExprPlot(sympyexpr, var_range, n=600, ax=None, ylabel=None, labels=None, **p
     x = np.linspace(float(vmin), float(vmax), n)
 
     if ax is None:
-        fig, ax = plt.subplots(figsize=(6, 4))
+        fig, ax = plt.subplots(figsize=(6,4))
     else:
         fig = ax.figure
 

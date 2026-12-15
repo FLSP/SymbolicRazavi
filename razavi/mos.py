@@ -75,11 +75,38 @@ def _build_core(pol):
             'gmb': sp.diff(e, _VBS),
         }
 
-    id_expr = sp.Piecewise(
-        (sp.Integer(0), vov <= 0),
-        (regions['linear']['Id'], vd < vov),
-        (regions['saturation']['Id'], True),
-    )
+    def _fwd_pieces(g, d, b):
+        """以 (表达式, 条件) 列表形式返回 n 型正向电流（截止 / 线性 / 饱和）；g, d, b 为 n 型坐标下的 vg, vd, vb。
+
+        体效应按 SPICE MOS1（Berkeley/ngspice mos1load.c）处理：
+          b <= 0（反偏）：sarg = sqrt(PHI - b)
+          b >  0（正偏）：sarg = max(sqrt(PHI) - b / (2 sqrt(PHI)), 0)，即 sqrt 在 0 点的一阶切线外延
+        V_TH = VTO + GAMMA (sarg - sqrt(PHI))。正偏时阈值线性下降，b >= 2 PHI 后取下限 VTO - GAMMA sqrt(PHI)；
+        在 b = 0 处 V_TH 及其一阶导数连续，gmb 不发散，且全区间为实数。
+        反偏分支写成 sqrt(PHI - Min(b, 0))：lambdify 会对 Piecewise 的所有分支求值，
+        这样未被选中的分支也不会出现 NaN（否则会报 RuntimeWarning）。
+        """
+        sq = sp.sqrt(p['PHI'])
+        sarg = sp.Piecewise(
+            (sp.sqrt(p['PHI'] - sp.Min(b, 0)), b <= 0),
+            (sp.Max(sq - b / (2 * sq), 0), True),
+        )
+        v_th = vto + p['GAMMA'] * (sarg - sq)
+        v_ov = g - v_th
+        v_lin = beta * (v_ov - d / 2) * d * (1 + p['LAMBDA'] * d)
+        v_sat = beta / 2 * v_ov**2 * (1 + p['LAMBDA'] * d)
+        return [
+            (sp.Integer(0), v_ov <= 0),
+            (v_lin, d < v_ov),
+            (v_sat, True),
+        ]
+
+    # 源漏互换：V_DS < 0 时电位较低的漏端充当源极。
+    # 新源极为 d 节点：V_GS' = vg - vd，V_DS' = -vd，V_BS' = vb - vd；流入原漏极的电流取负。
+    # 两组分段直接合并成一个扁平 Piecewise，每段条件同时包含 V_DS 的符号条件。
+    rev = [(-e, sp.And(vd < 0, c)) for e, c in _fwd_pieces(vg - vd, -vd, vb - vd)]
+    fwd = [(e, sp.And(vd >= 0, c)) for e, c in _fwd_pieces(vg, vd, vb)]
+    id_expr = sp.Piecewise(*[(sgn * e, c) for e, c in rev + fwd])
 
     # 衬底结电流（正向为正，从衬底经结流向源）与耗尽层电容
     ibs = c['JS'] * c['AREA'] * (sp.exp(vj / VT_J) - 1)
@@ -91,7 +118,10 @@ def _build_core(pol):
         params=p, cap_params=c,
         BETA=beta, VTH=sgn * vth, VOV=vov,
         REGIONS=regions,
-        ID=id_expr,  # 全区域分段电流，不建议直接使用，见 MOS() 文档
+        ID=id_expr,  # 全区域分段电流（含 V_DS<0 的源漏互换），见 MOS() 文档
+        GM=sp.diff(id_expr, _VGS),
+        GDS=sp.diff(id_expr, _VDS),
+        GMB=sp.diff(id_expr, _VBS),
         IBS=ibs, CBS=cbs, CGD=cgd,
     )
 
@@ -107,8 +137,13 @@ def MOS(dev, cap=False, plain=RazaviParams, name=None):
       REGIONS[区域]['Id' | 'gm' | 'gds' | 'gmb']
              区域为 'linear' 或 'saturation'。每一项只在该区域内有效，
              小信号参数应从这里取，例如饱和区 gm = REGIONS['saturation']['gm']。
-      ID     全区域分段电流（截止 / 线性 / 饱和）。不建议使用：它不带区域限定，
-             容易被误读为饱和区电流；仅供 currents 端口电流与全区域作图使用。
+      GM, GDS, GMB  全区域分段的小信号参数（由 ID 求导）。它们不带区域限定，仅用于画全局曲线，
+      ID     全区域分段电流（截止 / 线性 / 饱和）。V_DS<0 时自动做源漏互换（电位较低的漏端作为源），
+             电流取负，即 Id 为从漏极流入的电流。它不带区域限定，仅供 currents 端口电流与全区域作图使用。
+             体结正偏（V_BS > 0，含源漏互换后的 V_BS' = vb - vd）时，阈值按 SPICE MOS1 的线性外延计算：
+             sqrt(PHI - V_BS) 换成 max(sqrt(PHI) - V_BS/(2 sqrt(PHI)), 0)，保证全区间为实数、数值求值无 NaN。
+             注意 V_BS 正偏超过约 0.5 V 时体结已明显导通，结果只有数学意义。
+             REGIONS 与 VTH 中的表达式不做此处理（保持教科书的 sqrt 形式）。
       VTH, VOV, BETA, params, currents, IBS/CBS/CGD（cap=True 时）
       W, L   几何尺寸：给定时为数值，未给定时为符号（可用 m.W、m.L 代入）
 
@@ -162,6 +197,7 @@ def MOS(dev, cap=False, plain=RazaviParams, name=None):
         BETA=inst(core.BETA), VTH=inst(core.VTH), VOV=inst(core.VOV),
         REGIONS={r: {k: inst(e) for k, e in d.items()} for r, d in core.REGIONS.items()},
         ID=ID,
+        GM=inst(core.GM), GDS=inst(core.GDS), GMB=inst(core.GMB),
     )
 
     if cap:
