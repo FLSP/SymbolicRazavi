@@ -6,7 +6,6 @@
 
 - `razavi/` 是 Python 包，提供符号化的 MOS 与电路建模，参数来自 Razavi 教材表 2.1（SPICE Level 1）。
 - `Chapter2.ipynb` 是第 2 章习题的求解 notebook，使用 `from razavi import *`。
-- 教材 PDF 与本地验证脚本不在版本控制中（见 `.gitignore`）。
 
 ## 修改代码时的约定
 
@@ -24,7 +23,5 @@
 
 ## 提交规则
 
-- Git 作者仅为 `Yifa Tian`，使用 GitHub noreply 邮箱（已在仓库本地配置）。
 - 提交信息**不得**包含 `Co-Authored-By: Claude` 或任何指向 AI 的署名行。
-- 不要提交 PDF、`__pycache__`、`.vscode/` 或 `verify_razavi.py`。
 - 破坏性 git 操作（`reset --hard`、`clean -fd`、`push --force`、`branch -D`）需先征得用户明确确认。
