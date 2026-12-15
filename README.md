@@ -1,8 +1,12 @@
 # SymbolicRazavi
 
-基于 Behzad Razavi《Design of Analog CMOS Integrated Circuits》的**符号化模拟 CMOS 电路建模**工具包。
+基于 Behzad Razavi《Design of Analog CMOS Integrated Circuits》 2003 版的**符号化模拟 CMOS 电路建模**工具包。
 
 使用教材表 2.1 的 SPICE Level 1（Shichman-Hodges）参数，对 MOS 器件、无源器件和电源建立符号模型，支持把器件连接成电路、推导节点方程，并用 sympy 表达式直接作图。
+
+每一章的习题都有一个 ipynb 笔记本，给出解答，可作为使用的案例（正在更新中）。
+
+该教材注重手算，有很多过度简化的地方，与真实值差异很大，在各个 notebook 中有更多说明。
 
 ## 安装
 
@@ -15,7 +19,7 @@ pip install -r requirements.txt
 ## 快速上手
 
 ```python
-from razavi import RazaviParams, MOS, Resistor, VSource, ISource, Circuit, ExprPlot
+from razavi import *
 ```
 
 - `RazaviParams`：Razavi 表 2.1 的 NMOS / PMOS 参数，`derive_model_params` 可由工艺参数推导 KP、GAMMA、PHI。
