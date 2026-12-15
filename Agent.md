@@ -5,7 +5,7 @@
 ## 项目概览
 
 - `razavi/` 是 Python 包，提供符号化的 MOS 与电路建模，参数来自 Razavi 教材表 2.1（SPICE Level 1）。
-- `Chapter2.ipynb` 是第 2 章习题的求解 notebook，使用 `from razavi import *`。
+- `Chapter.ipynb` 是各章习题的求解 notebook。
 
 ## 修改代码时的约定
 
